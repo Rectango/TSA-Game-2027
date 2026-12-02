@@ -1,31 +1,45 @@
-
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 
 public class PuzzleGame2D : MonoBehaviour
 {
-    [Header("Level")]
-    public string[] level =
+    [Header("Levels")]
+    public string[][] levels =
     {
-        "#########",
-        "#.......#",
-        "#..B....#",
-        "#..#....#",
-        "#.P.B.G.#",
-        "#.......#",
-        "#########"
+        new string[]
+        {
+            "#########",
+            "#.......#",
+            "#..B..G.#",
+            "#.......#",
+            "#.P.B.G.#",
+            "#.......#",
+            "#########"
+        },
+
+        new string[]
+        {
+            "#########",
+            "#..G....#",
+            "#..B....#",
+            "#.......#",
+            "#.P..B.G#",
+            "#.......#",
+            "#########"
+        }
     };
+
+    string[] level;
 
     [Header("Settings")]
     public float moveSpeed = 12f;
     public float tileSize = 1f;
 
     [Header("Colors")]
-    public Color floorColor = new Color(.2f, .23f, .28f);
-    public Color wallColor = new Color(.08f, .1f, .15f);
-    public Color playerColor = Color.cyan;
-    public Color boxColor = new Color(1f, .55f, .2f);
+    public Color floorColor = new Color(.2f,.23f,.28f);
+    public Color wallColor = new Color(.08f,.1f,.15f);
     public Color goalColor = Color.green;
 
     Vector2Int player;
@@ -41,10 +55,17 @@ public class PuzzleGame2D : MonoBehaviour
 
     Stack<GameState> history = new Stack<GameState>();
 
+    Sprite squareSprite;
+
     bool moving;
     bool won;
 
-    Sprite squareSprite;
+    int currentLevel;
+
+    int moves;
+
+    float timer;
+
 
     class GameState
     {
@@ -58,147 +79,510 @@ public class PuzzleGame2D : MonoBehaviour
         }
     }
 
+
     void Start()
     {
         CreateSquareSprite();
-        BuildLevel();
+
+        currentLevel = Random.Range(0, levels.Length);
+
+        LoadLevel();
     }
+
 
     void Update()
     {
-        if (moving || won) return;
+        if (won)
+            return;
 
-        Vector2Int direction = Vector2Int.zero;
+
+        timer += Time.deltaTime;
+
+
+        if (moving)
+            return;
+
+
+        Vector2Int dir = Vector2Int.zero;
+
 
         if (Input.GetKeyDown(KeyCode.W) ||
             Input.GetKeyDown(KeyCode.UpArrow))
-            direction = Vector2Int.up;
+            dir = Vector2Int.up;
 
-        else if (Input.GetKeyDown(KeyCode.S) ||
-                 Input.GetKeyDown(KeyCode.DownArrow))
-            direction = Vector2Int.down;
 
-        else if (Input.GetKeyDown(KeyCode.A) ||
-                 Input.GetKeyDown(KeyCode.LeftArrow))
-            direction = Vector2Int.left;
+        if (Input.GetKeyDown(KeyCode.S) ||
+            Input.GetKeyDown(KeyCode.DownArrow))
+            dir = Vector2Int.down;
 
-        else if (Input.GetKeyDown(KeyCode.D) ||
-                 Input.GetKeyDown(KeyCode.RightArrow))
-            direction = Vector2Int.right;
 
-        if (direction != Vector2Int.zero)
-            Move(direction);
+        if (Input.GetKeyDown(KeyCode.A) ||
+            Input.GetKeyDown(KeyCode.LeftArrow))
+            dir = Vector2Int.left;
+
+
+        if (Input.GetKeyDown(KeyCode.D) ||
+            Input.GetKeyDown(KeyCode.RightArrow))
+            dir = Vector2Int.right;
+
+
+
+        if (dir != Vector2Int.zero)
+            Move(dir);
+
+
 
         if (Input.GetKeyDown(KeyCode.Z))
             Undo();
 
+
         if (Input.GetKeyDown(KeyCode.R))
-            Restart();
+            LoadLevel();
     }
 
-    // CREATE SPRITE
+
+
     void CreateSquareSprite()
     {
-        Texture2D texture = new Texture2D(32, 32);
+        Texture2D tex = new Texture2D(32,32);
 
-        Color[] pixels = new Color[32 * 32];
+        Color[] pixels = new Color[32*32];
 
-        for (int i = 0; i < pixels.Length; i++)
+
+        for(int i=0;i<pixels.Length;i++)
             pixels[i] = Color.white;
 
-        texture.SetPixels(pixels);
-        texture.Apply();
+
+        tex.SetPixels(pixels);
+        tex.Apply();
+
 
         squareSprite = Sprite.Create(
-            texture,
-            new Rect(0, 0, 32, 32),
-            new Vector2(.5f, .5f),
+            tex,
+            new Rect(0,0,32,32),
+            new Vector2(.5f,.5f),
             32
         );
     }
 
-    // BUILD LEVEL
-    void BuildLevel()
+
+
+    void LoadLevel()
     {
+        level = levels[currentLevel];
+
+
         walls.Clear();
         boxes.Clear();
         goals.Clear();
+
         boxObjects.Clear();
+
         history.Clear();
 
-        foreach (Transform child in transform)
+
+        foreach(Transform child in transform)
             Destroy(child.gameObject);
 
-        playerObject = null;
 
-        for (int y = 0; y < level.Length; y++)
+
+        moves = 0;
+        timer = 0;
+        won = false;
+
+
+        for(int y=0;y<level.Length;y++)
         {
-            for (int x = 0; x < level[y].Length; x++)
+            for(int x=0;x<level[y].Length;x++)
             {
-                Vector2Int pos = new Vector2Int(x, -y);
+                Vector2Int pos =
+                    new Vector2Int(x,-y);
+
 
                 char tile = level[y][x];
 
-                CreateSprite("Floor", pos, floorColor, 0);
 
-                if (tile == '#')
+                CreateSprite(
+                    "Floor",
+                    pos,
+                    floorColor,
+                    0
+                );
+
+
+                if(tile == '#')
                 {
                     walls.Add(pos);
-                    CreateSprite("Wall", pos, wallColor, 1);
+
+                    CreateSprite(
+                        "Wall",
+                        pos,
+                        wallColor,
+                        1
+                    );
                 }
 
-                if (tile == 'G' || tile == '*' || tile == '+')
+
+                if(tile == 'G')
                 {
                     goals.Add(pos);
-                    CreateSprite("Goal", pos, goalColor, 1);
+
+                    CreateSprite(
+                        "Goal",
+                        pos,
+                        goalColor,
+                        1
+                    );
                 }
 
-                if (tile == 'P' || tile == '+')
+
+                if(tile == 'P')
                     player = pos;
 
-                if (tile == 'B' || tile == '*')
+
+                if(tile == 'B')
                 {
                     boxes.Add(pos);
+
                     CreateBox(pos);
                 }
             }
         }
 
+
         playerObject = CreateSprite(
-            "Player", player, playerColor, 3
+            "Player",
+            player,
+            Random.ColorHSV(),
+            3
         );
 
-        // CAMERA FIX
+
         Camera cam = Camera.main;
 
-        if (cam == null)
-            cam = FindObjectOfType<Camera>();
 
-        if (cam != null)
+        if(cam != null)
         {
             cam.orthographic = true;
 
-            cam.transform.position = new Vector3(
-                (level[0].Length - 1) / 2f,
-                -(level.Length - 1) / 2f,
-                -10f
-            );
+            cam.transform.position =
+                new Vector3(
+                    level[0].Length / 2f,
+                    -level.Length / 2f,
+                    -10
+                );
 
-            cam.transform.rotation = Quaternion.identity;
 
             cam.orthographicSize =
-                Mathf.Max(level.Length, level[0].Length) * 0.65f;
+                Mathf.Max(
+                    level.Length,
+                    level[0].Length
+                ) * .65f;
 
-            cam.clearFlags = CameraClearFlags.SolidColor;
+
             cam.backgroundColor =
-                new Color(0.08f, 0.09f, 0.13f);
+                Random.ColorHSV(
+                    0,
+                    1,
+                    .1f,
+                    .3f
+                );
         }
-
-        won = false;
     }
 
-    // CREATE GAME OBJECT
-    GameObject CreateSprite(
+    using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+public class PuzzleGame2D : MonoBehaviour
+{
+    [Header("Levels")]
+    public string[][] levels =
+    {
+        new string[]
+        {
+            "#########",
+            "#.......#",
+            "#..B..G.#",
+            "#.......#",
+            "#.P.B.G.#",
+            "#.......#",
+            "#########"
+        },
+
+        new string[]
+        {
+            "#########",
+            "#..G....#",
+            "#..B....#",
+            "#.......#",
+            "#.P..B.G#",
+            "#.......#",
+            "#########"
+        }
+    };
+
+    string[] level;
+
+    [Header("Settings")]
+    public float moveSpeed = 12f;
+    public float tileSize = 1f;
+
+    [Header("Colors")]
+    public Color floorColor = new Color(.2f,.23f,.28f);
+    public Color wallColor = new Color(.08f,.1f,.15f);
+    public Color goalColor = Color.green;
+
+    Vector2Int player;
+
+    HashSet<Vector2Int> walls = new HashSet<Vector2Int>();
+    HashSet<Vector2Int> boxes = new HashSet<Vector2Int>();
+    HashSet<Vector2Int> goals = new HashSet<Vector2Int>();
+
+    Dictionary<Vector2Int, GameObject> boxObjects =
+        new Dictionary<Vector2Int, GameObject>();
+
+    GameObject playerObject;
+
+    Stack<GameState> history = new Stack<GameState>();
+
+    Sprite squareSprite;
+
+    bool moving;
+    bool won;
+
+    int currentLevel;
+
+    int moves;
+
+    float timer;
+
+
+    class GameState
+    {
+        public Vector2Int player;
+        public HashSet<Vector2Int> boxes;
+
+        public GameState(Vector2Int p, HashSet<Vector2Int> b)
+        {
+            player = p;
+            boxes = new HashSet<Vector2Int>(b);
+        }
+    }
+
+
+    void Start()
+    {
+        CreateSquareSprite();
+
+        currentLevel = Random.Range(0, levels.Length);
+
+        LoadLevel();
+    }
+
+
+    void Update()
+    {
+        if (won)
+            return;
+
+
+        timer += Time.deltaTime;
+
+
+        if (moving)
+            return;
+
+
+        Vector2Int dir = Vector2Int.zero;
+
+
+        if (Input.GetKeyDown(KeyCode.W) ||
+            Input.GetKeyDown(KeyCode.UpArrow))
+            dir = Vector2Int.up;
+
+
+        if (Input.GetKeyDown(KeyCode.S) ||
+            Input.GetKeyDown(KeyCode.DownArrow))
+            dir = Vector2Int.down;
+
+
+        if (Input.GetKeyDown(KeyCode.A) ||
+            Input.GetKeyDown(KeyCode.LeftArrow))
+            dir = Vector2Int.left;
+
+
+        if (Input.GetKeyDown(KeyCode.D) ||
+            Input.GetKeyDown(KeyCode.RightArrow))
+            dir = Vector2Int.right;
+
+
+
+        if (dir != Vector2Int.zero)
+            Move(dir);
+
+
+
+        if (Input.GetKeyDown(KeyCode.Z))
+            Undo();
+
+
+        if (Input.GetKeyDown(KeyCode.R))
+            LoadLevel();
+    }
+
+
+
+    void CreateSquareSprite()
+    {
+        Texture2D tex = new Texture2D(32,32);
+
+        Color[] pixels = new Color[32*32];
+
+
+        for(int i=0;i<pixels.Length;i++)
+            pixels[i] = Color.white;
+
+
+        tex.SetPixels(pixels);
+        tex.Apply();
+
+
+        squareSprite = Sprite.Create(
+            tex,
+            new Rect(0,0,32,32),
+            new Vector2(.5f,.5f),
+            32
+        );
+    }
+
+
+
+    void LoadLevel()
+    {
+        level = levels[currentLevel];
+
+
+        walls.Clear();
+        boxes.Clear();
+        goals.Clear();
+
+        boxObjects.Clear();
+
+        history.Clear();
+
+
+        foreach(Transform child in transform)
+            Destroy(child.gameObject);
+
+
+
+        moves = 0;
+        timer = 0;
+        won = false;
+
+
+        for(int y=0;y<level.Length;y++)
+        {
+            for(int x=0;x<level[y].Length;x++)
+            {
+                Vector2Int pos =
+                    new Vector2Int(x,-y);
+
+
+                char tile = level[y][x];
+
+
+                CreateSprite(
+                    "Floor",
+                    pos,
+                    floorColor,
+                    0
+                );
+
+
+                if(tile == '#')
+                {
+                    walls.Add(pos);
+
+                    CreateSprite(
+                        "Wall",
+                        pos,
+                        wallColor,
+                        1
+                    );
+                }
+
+
+                if(tile == 'G')
+                {
+                    goals.Add(pos);
+
+                    CreateSprite(
+                        "Goal",
+                        pos,
+                        goalColor,
+                        1
+                    );
+                }
+
+
+                if(tile == 'P')
+                    player = pos;
+
+
+                if(tile == 'B')
+                {
+                    boxes.Add(pos);
+
+                    CreateBox(pos);
+                }
+            }
+        }
+
+
+        playerObject = CreateSprite(
+            "Player",
+            player,
+            Random.ColorHSV(),
+            3
+        );
+
+
+        Camera cam = Camera.main;
+
+
+        if(cam != null)
+        {
+            cam.orthographic = true;
+
+            cam.transform.position =
+                new Vector3(
+                    level[0].Length / 2f,
+                    -level.Length / 2f,
+                    -10
+                );
+
+
+            cam.orthographicSize =
+                Mathf.Max(
+                    level.Length,
+                    level[0].Length
+                ) * .65f;
+
+
+            cam.backgroundColor =
+                Random.ColorHSV(
+                    0,
+                    1,
+                    .1f,
+                    .3f
+                );
+        }
+    }
+
+        GameObject CreateSprite(
         string name,
         Vector2Int pos,
         Color color,
@@ -208,14 +592,17 @@ public class PuzzleGame2D : MonoBehaviour
 
         obj.transform.SetParent(transform);
 
-        obj.transform.position = new Vector3(
-            pos.x * tileSize,
-            pos.y * tileSize,
-            0
-        );
+        obj.transform.position =
+            new Vector3(
+                pos.x * tileSize,
+                pos.y * tileSize,
+                0
+            );
+
 
         obj.transform.localScale =
-            Vector3.one * tileSize * 0.9f;
+            Vector3.one * tileSize * .9f;
+
 
         SpriteRenderer sr =
             obj.AddComponent<SpriteRenderer>();
@@ -224,70 +611,123 @@ public class PuzzleGame2D : MonoBehaviour
         sr.color = color;
         sr.sortingOrder = order;
 
+
         return obj;
     }
 
-    // CREATE BOX
+
+
     void CreateBox(Vector2Int pos)
     {
-        boxObjects[pos] = CreateSprite(
-            "Box", pos, boxColor, 2
-        );
+        GameObject box =
+            CreateSprite(
+                "Box",
+                pos,
+                Random.ColorHSV(
+                    0,
+                    1,
+                    .6f,
+                    1,
+                    .7f,
+                    1
+                ),
+                2
+            );
+
+
+        boxObjects[pos] = box;
     }
 
-    // MOVEMENT
+
+
+
     void Move(Vector2Int dir)
     {
-        Vector2Int target = player + dir;
+        Vector2Int target =
+            player + dir;
 
-        if (walls.Contains(target))
+
+        if(walls.Contains(target))
             return;
 
-        Vector2Int boxTarget = target + dir;
 
-        if (boxes.Contains(target))
+
+        if(boxes.Contains(target))
         {
-            if (walls.Contains(boxTarget) ||
-                boxes.Contains(boxTarget))
+            Vector2Int push =
+                target + dir;
+
+
+            if(walls.Contains(push) ||
+               boxes.Contains(push))
                 return;
         }
 
-        history.Push(new GameState(player, boxes));
 
-        if (boxes.Contains(target))
+
+        history.Push(
+            new GameState(
+                player,
+                boxes
+            )
+        );
+
+
+
+        if(boxes.Contains(target))
         {
-            GameObject box = boxObjects[target];
+            GameObject box =
+                boxObjects[target];
+
 
             boxes.Remove(target);
-            boxes.Add(boxTarget);
+
+            boxes.Add(
+                target + dir
+            );
+
 
             boxObjects.Remove(target);
-            boxObjects[boxTarget] = box;
+
+
+            boxObjects[target + dir] =
+                box;
         }
 
+
+
         player = target;
+
+        moves++;
+
 
         StartCoroutine(Animate());
     }
 
-    // ANIMATION
+
+
+
     IEnumerator Animate()
     {
         moving = true;
 
-        while (Vector3.Distance(
+
+        while(Vector3.Distance(
             playerObject.transform.position,
             new Vector3(
                 player.x * tileSize,
                 player.y * tileSize,
                 0
-            )) > 0.01f)
+            )) > .01f)
         {
-            Vector3 playerTarget = new Vector3(
-                player.x * tileSize,
-                player.y * tileSize,
-                0
-            );
+
+            Vector3 playerTarget =
+                new Vector3(
+                    player.x * tileSize,
+                    player.y * tileSize,
+                    0
+                );
+
 
             playerObject.transform.position =
                 Vector3.MoveTowards(
@@ -296,91 +736,122 @@ public class PuzzleGame2D : MonoBehaviour
                     moveSpeed * Time.deltaTime
                 );
 
-            foreach (var entry in boxObjects)
-            {
-                Vector3 target = new Vector3(
-                    entry.Key.x * tileSize,
-                    entry.Key.y * tileSize,
-                    0
-                );
 
-                entry.Value.transform.position =
+
+            foreach(var box in boxObjects)
+            {
+                Vector3 target =
+                    new Vector3(
+                        box.Key.x * tileSize,
+                        box.Key.y * tileSize,
+                        0
+                    );
+
+
+                box.Value.transform.position =
                     Vector3.MoveTowards(
-                        entry.Value.transform.position,
+                        box.Value.transform.position,
                         target,
                         moveSpeed * Time.deltaTime
                     );
             }
 
+
             yield return null;
         }
 
-        playerObject.transform.position = new Vector3(
-            player.x * tileSize,
-            player.y * tileSize,
-            0
-        );
 
-        foreach (var entry in boxObjects)
-        {
-            entry.Value.transform.position = new Vector3(
-                entry.Key.x * tileSize,
-                entry.Key.y * tileSize,
+
+
+        playerObject.transform.position =
+            new Vector3(
+                player.x * tileSize,
+                player.y * tileSize,
                 0
             );
+
+
+
+        foreach(var box in boxObjects)
+        {
+            box.Value.transform.position =
+                new Vector3(
+                    box.Key.x * tileSize,
+                    box.Key.y * tileSize,
+                    0
+                );
         }
 
+
+
         moving = false;
+
 
         CheckWin();
     }
 
-    // UNDO
+
+
+
+
     void Undo()
     {
-        if (history.Count == 0 || moving)
+        if(history.Count == 0)
             return;
 
-        GameState state = history.Pop();
 
-        player = state.player;
-        boxes = new HashSet<Vector2Int>(state.boxes);
+        GameState state =
+            history.Pop();
 
-        foreach (var box in boxObjects.Values)
+
+
+        player =
+            state.player;
+
+
+        boxes =
+            new HashSet<Vector2Int>(
+                state.boxes
+            );
+
+
+
+        foreach(GameObject box in boxObjects.Values)
             Destroy(box);
+
+
 
         boxObjects.Clear();
 
-        foreach (Vector2Int pos in boxes)
+
+
+        foreach(Vector2Int pos in boxes)
             CreateBox(pos);
 
-        playerObject.transform.position = new Vector3(
-            player.x * tileSize,
-            player.y * tileSize,
-            0
-        );
+
+
+        playerObject.transform.position =
+            new Vector3(
+                player.x * tileSize,
+                player.y * tileSize,
+                0
+            );
+
 
         won = false;
     }
-
-    // RESTART
-    void Restart()
-    {
-        if (!moving)
-            BuildLevel();
-    }
-
-    // WIN CHECK
-    void CheckWin()
-    {
-        foreach (Vector2Int goal in goals)
+            if(won)
         {
-            if (!boxes.Contains(goal))
-                return;
+            GUI.Label(
+                new Rect(
+                    Screen.width / 2 - 100,
+                    Screen.height / 2 - 30,
+                    300,
+                    60
+                ),
+                "LEVEL COMPLETE!",
+                style
+            );
         }
-
-        won = true;
-
-        Debug.Log("LEVEL COMPLETE!");
     }
 }
